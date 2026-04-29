@@ -1,0 +1,147 @@
+.uploader {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dropZone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 160px;
+  border: 2px dashed var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+  overflow: hidden;
+  position: relative;
+}
+
+.dropZone:hover,
+.dropZoneDragging {
+  border-color: var(--color-accent);
+  background: #f4f4f4;
+}
+
+.fileInput {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+
+.dropHint {
+  font-size: 14px;
+  color: var(--color-text-muted);
+  text-align: center;
+  padding: 24px;
+  pointer-events: none;
+}
+
+.preview {
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.extractButton {
+  height: 40px;
+  padding: 0 20px;
+  background: var(--color-accent);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius);
+  font-size: 14px;
+  font-weight: 600;
+  transition: opacity 0.15s;
+}
+
+.extractButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.extractButton:not(:disabled):hover {
+  opacity: 0.85;
+}
+
+.errorMessage {
+  font-size: 13px;
+  color: #e53e3e;
+}
+
+.noColors {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  text-align: center;
+  padding: 8px 0;
+}
+
+.candidateSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.candidateLabel {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.candidateRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.candidateSwatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.candidateColor {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius);
+  border: 2px solid var(--color-border);
+  transition: transform 0.1s, border-color 0.15s;
+  padding: 0;
+}
+
+.candidateColor:not(:disabled):hover {
+  transform: scale(1.08);
+  border-color: var(--color-accent);
+}
+
+.candidateColor:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.candidateName {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  text-align: center;
+  max-width: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.candidateHex {
+  font-size: 11px;
+  font-family: monospace;
+  color: var(--color-text);
+}
+
+.limitNote {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}

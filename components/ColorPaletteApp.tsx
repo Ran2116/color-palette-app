@@ -1,28 +1,52 @@
 "use client";
 
-import { useRef } from "react";
+import { useState, useRef } from "react";
 import { usePalette } from "@/hooks/usePalette";
 import ColorPicker from "./ColorPicker";
+import ImageUploader from "./ImageUploader";
 import PaletteStrip from "./PaletteStrip";
 import styles from "./ColorPaletteApp.module.css";
+
+type Mode = "manual" | "extract";
 
 export default function ColorPaletteApp() {
   const { swatches, add, remove, reorder, isFull } = usePalette();
   const addButtonRef = useRef<HTMLButtonElement>(null);
+  const [mode, setMode] = useState<Mode>("manual");
 
   return (
     <div className={styles.page}>
       <header className={styles.header}>
         <h1 className={styles.title}>Color Palette</h1>
-        <p className={styles.subtitle}>
-          Pick colors and build your palette
-        </p>
+        <p className={styles.subtitle}>Build your palette manually or extract from an image</p>
       </header>
 
       <div className={styles.layout}>
-        <section className={styles.pickerPanel} aria-label="Color picker">
-          <p className={styles.panelLabel}>Picker</p>
-          <ColorPicker onAdd={add} disabled={isFull} />
+        <section className={styles.pickerPanel} aria-label="Color input">
+          <div className={styles.tabs} role="tablist" aria-label="Input mode">
+            <button
+              role="tab"
+              aria-selected={mode === "manual"}
+              className={`${styles.tab}${mode === "manual" ? ` ${styles.tabActive}` : ""}`}
+              onClick={() => setMode("manual")}
+            >
+              Pick Manually
+            </button>
+            <button
+              role="tab"
+              aria-selected={mode === "extract"}
+              className={`${styles.tab}${mode === "extract" ? ` ${styles.tabActive}` : ""}`}
+              onClick={() => setMode("extract")}
+            >
+              Extract from Image
+            </button>
+          </div>
+
+          {mode === "manual" ? (
+            <ColorPicker onAdd={add} disabled={isFull} />
+          ) : (
+            <ImageUploader onAdd={add} isFull={isFull} />
+          )}
         </section>
 
         <section className={styles.palettePanel} aria-label="Palette">
