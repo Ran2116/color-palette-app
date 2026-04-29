@@ -9,7 +9,6 @@ const ACCEPTED_TYPES = new Set([
   "image/webp",
   "image/gif",
   "image/avif",
-  "image/tiff",
 ]);
 
 export async function POST(request: NextRequest) {
@@ -30,10 +29,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (!ACCEPTED_TYPES.has(file.type)) {
-    return NextResponse.json(
-      { error: `Unsupported file type: ${file.type}` },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Unsupported file type" }, { status: 400 });
   }
 
   try {

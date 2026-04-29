@@ -18,6 +18,7 @@ interface VibrantPalette {
   LightMuted: VibrantSwatch | null;
 }
 
+// Must exactly match the keys of the Palette interface from @vibrant/color.
 const SWATCH_NAMES = [
   "Vibrant",
   "DarkVibrant",
@@ -27,10 +28,12 @@ const SWATCH_NAMES = [
   "LightMuted",
 ] as const;
 
+const HEX_RE = /^#[0-9a-fA-F]{3,8}$/;
+
 export function paletteToSwatches(palette: VibrantPalette): ExtractedSwatch[] {
   return SWATCH_NAMES.flatMap((name) => {
     const swatch = palette[name];
-    if (!swatch) return [];
+    if (!swatch || !HEX_RE.test(swatch.hex)) return [];
     return [{ hex: swatch.hex, name, population: swatch.population }];
   }).sort((a, b) => b.population - a.population);
 }

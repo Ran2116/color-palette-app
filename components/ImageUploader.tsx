@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect } from "react";
 import type { ExtractedSwatch } from "@/lib/vibrant-utils";
 import styles from "./ImageUploader.module.css";
 
@@ -9,6 +9,14 @@ interface ImageUploaderProps {
 
 type Status = "idle" | "loading" | "done" | "error";
 
+const ACCEPTED_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+]);
+
 export default function ImageUploader({ onAdd, isFull }: ImageUploaderProps) {
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -16,7 +24,6 @@ export default function ImageUploader({ onAdd, isFull }: ImageUploaderProps) {
   const [extractedSwatches, setExtractedSwatches] = useState<ExtractedSwatch[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!file) {
@@ -56,13 +63,15 @@ export default function ImageUploader({ onAdd, isFull }: ImageUploaderProps) {
     (e: React.DragEvent) => {
       e.preventDefault();
       setIsDragging(false);
-      handleFileChange(e.dataTransfer.files[0] ?? null);
+      const dropped = e.dataTransfer.files[0] ?? null;
+      if (dropped && !ACCEPTED_TYPES.has(dropped.type)) return;
+      handleFileChange(dropped);
     },
     [handleFileChange]
   );
 
   const handleExtract = useCallback(async () => {
-    if (!file) return;
+    if (!file || status === "loading") return;
     setStatus("loading");
     setErrorMessage(null);
 
@@ -71,7 +80,14 @@ export default function ImageUploader({ onAdd, isFull }: ImageUploaderProps) {
 
     try {
       const res = await fetch("/api/extract-palette", { method: "POST", body: fd });
-      const data = await res.json();
+      let data: { swatches?: ExtractedSwatch[]; error?: string };
+      try {
+        data = await res.json();
+      } catch {
+        setStatus("error");
+        setErrorMessage("Extraction failed. Please try again.");
+        return;
+      }
       if (!res.ok) {
         setStatus("error");
         setErrorMessage(data.error ?? "Extraction failed");
@@ -83,7 +99,7 @@ export default function ImageUploader({ onAdd, isFull }: ImageUploaderProps) {
       setStatus("error");
       setErrorMessage("Could not reach the server. Please try again.");
     }
-  }, [file]);
+  }, [file, status]);
 
   return (
     <div className={styles.uploader}>
@@ -95,7 +111,6 @@ export default function ImageUploader({ onAdd, isFull }: ImageUploaderProps) {
         aria-label="Upload image"
       >
         <input
-          ref={inputRef}
           type="file"
           accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
           onChange={handleInputChange}
@@ -131,7 +146,7 @@ export default function ImageUploader({ onAdd, isFull }: ImageUploaderProps) {
         </p>
       )}
 
-      {extractedSwatches.length > 0 && (
+      {extractedSwatches.length > 0 && status !== "error" && (
         <div className={styles.candidateSection}>
           <p className={styles.candidateLabel}>
             Extracted colors — click to add to palette

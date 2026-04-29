@@ -38,10 +38,10 @@ function makeFile(type = "image/jpeg", size = 100) {
   return file;
 }
 
-function makeNextRequest(formDataResult: FormData | null, throwFormData = false): NextRequest {
+function makeNextRequest(formDataResult: FormData | null, rejectFormData = false): NextRequest {
   return {
-    formData: throwFormData
-      ? () => { throw new Error("bad body"); }
+    formData: rejectFormData
+      ? () => Promise.reject(new Error("bad body"))
       : () => Promise.resolve(formDataResult ?? new FormData()),
   } as unknown as NextRequest;
 }
@@ -69,7 +69,7 @@ describe("POST /api/extract-palette", () => {
     const res = await POST(makeNextRequest(new FormData()));
     expect(res.status).toBe(400);
     const body = await res.json();
-    expect(body.error).toBeTruthy();
+    expect(body.error).toMatch(/no image/i);
   });
 
   it("returns 400 when image is empty (size 0)", async () => {
@@ -88,7 +88,7 @@ describe("POST /api/extract-palette", () => {
     expect(body.error).toMatch(/unsupported/i);
   });
 
-  it("returns 400 when formData() throws", async () => {
+  it("returns 400 when formData() rejects", async () => {
     const res = await POST(makeNextRequest(null, true));
     expect(res.status).toBe(400);
   });
@@ -103,6 +103,14 @@ describe("POST /api/extract-palette", () => {
     expect(body.error).toBe("Extraction failed");
   });
 
+  it("returns 500 when sharp throws on corrupt content", async () => {
+    mockToBuffer.mockRejectedValueOnce(new Error("Input buffer contains unsupported image format"));
+    const fd = new FormData();
+    fd.append("image", makeFile("image/jpeg"));
+    const res = await POST(makeNextRequest(fd));
+    expect(res.status).toBe(500);
+  });
+
   it("accepts image/png", async () => {
     const fd = new FormData();
     fd.append("image", makeFile("image/png"));
@@ -115,5 +123,28 @@ describe("POST /api/extract-palette", () => {
     fd.append("image", makeFile("image/webp"));
     const res = await POST(makeNextRequest(fd));
     expect(res.status).toBe(200);
+  });
+
+  it("accepts image/gif", async () => {
+    const fd = new FormData();
+    fd.append("image", makeFile("image/gif"));
+    const res = await POST(makeNextRequest(fd));
+    expect(res.status).toBe(200);
+  });
+
+  it("accepts image/avif", async () => {
+    const fd = new FormData();
+    fd.append("image", makeFile("image/avif"));
+    const res = await POST(makeNextRequest(fd));
+    expect(res.status).toBe(200);
+  });
+
+  it("does not reflect user-supplied file type in error response", async () => {
+    const fd = new FormData();
+    fd.append("image", makeFile("text/evil<script>"));
+    const res = await POST(makeNextRequest(fd));
+    const body = await res.json();
+    expect(body.error).not.toContain("text/evil<script>");
+    expect(body.error).toMatch(/unsupported/i);
   });
 });
