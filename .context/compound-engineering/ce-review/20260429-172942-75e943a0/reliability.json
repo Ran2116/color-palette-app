@@ -1,0 +1,101 @@
+{
+  "reviewer": "reliability",
+  "findings": [
+    {
+      "title": "No server-side timeout on sharp + node-vibrant extraction pipeline",
+      "severity": "P1",
+      "file": "/Users/ranxu/color-palette-app/app/api/extract-palette/route.ts",
+      "line": 39,
+      "confidence": 0.92,
+      "autofix_class": "gated_auto",
+      "owner": "backend",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Export `export const maxDuration = 15` (or a tuned value) from the route module to set a Vercel/Next.js Route Handler timeout. Alternatively wrap the extraction block in a Promise.race with a AbortSignal.timeout()-gated rejection, so a slow vibrant pass on a pathological 1200-px image does not hold a serverless function slot indefinitely. Without this, a single large upload with a slow colour-quantisation pass ties up a worker thread and, under concurrent load, can starve all other requests."
+    },
+    {
+      "title": "No file-size cap before reading the full buffer into memory",
+      "severity": "P1",
+      "file": "/Users/ranxu/color-palette-app/app/api/extract-palette/route.ts",
+      "line": 28,
+      "confidence": 0.90,
+      "autofix_class": "gated_auto",
+      "owner": "backend",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Check `file.size` against a maximum (e.g. 10 MB) and return 413 before calling `file.arrayBuffer()`. Without this guard, an attacker or misconfigured client can upload a multi-hundred-MB TIFF (image/tiff is in ACCEPTED_TYPES), causing the Node.js process to attempt a full in-memory allocation and OOM-kill the worker. The existing empty-file check at line 28 handles size === 0 but not size > MAX."
+    },
+    {
+      "title": "No AbortController cleanup when component unmounts mid-fetch",
+      "severity": "P2",
+      "file": "/Users/ranxu/color-palette-app/components/ImageUploader.tsx",
+      "line": 73,
+      "confidence": 0.88,
+      "autofix_class": "safe_auto",
+      "owner": "frontend",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Create an AbortController inside handleExtract, pass its signal to fetch(), and cancel it on unmount via a useEffect cleanup (or by storing the controller in a ref and aborting in the next call). Without this, if the user navigates away or triggers a new extraction before the previous fetch resolves, the stale response can race to set state on an unmounted component (React 18 silences the warning but the setState still executes, potentially overwriting fresh state with stale data from the abandoned request)."
+    },
+    {
+      "title": "res.json() is not guarded against non-JSON 500/502 responses from the reverse proxy",
+      "severity": "P2",
+      "file": "/Users/ranxu/color-palette-app/components/ImageUploader.tsx",
+      "line": 74,
+      "confidence": 0.85,
+      "autofix_class": "safe_auto",
+      "owner": "frontend",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Wrap `res.json()` in its own try/catch or use `res.text()` then JSON.parse defensively. A Vercel/CDN 502 or a Next.js crash-before-headers response can return an HTML error page with Content-Type text/html; calling res.json() on that body throws a SyntaxError which is currently caught by the outer catch block and surfaced as 'Could not reach the server' — but only because the outer catch is broad. The control flow is accidentally correct but fragile: if anyone refactors the try/catch boundary, it will silently swallow the parse error and leave status as 'loading' forever. Make the intent explicit."
+    },
+    {
+      "title": "Broad catch block conflates client errors (corrupt file) with server errors (OOM, dependency unavailable)",
+      "severity": "P2",
+      "file": "/Users/ranxu/color-palette-app/app/api/extract-palette/route.ts",
+      "line": 52,
+      "confidence": 0.82,
+      "autofix_class": "manual",
+      "owner": "backend",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Inspect the caught error before returning 500. Sharp throws a specific error for unsupported/corrupt input (e.g. 'Input buffer contains unsupported image format', 'Input file is missing or of an unsupported image type'). These are semantically 422 Unprocessable Entity — the client sent a file whose MIME type matched but whose bytes are invalid. Returning 500 for these cases misleads callers (and monitoring systems) into thinking the server is broken when the fault is the payload. At minimum, detect sharp/vibrant input errors by message pattern and return 422 with a user-readable reason."
+    },
+    {
+      "title": "image/tiff accepted on server but not in the file-input accept attribute",
+      "severity": "P3",
+      "file": "/Users/ranxu/color-palette-app/app/api/extract-palette/route.ts",
+      "line": 12,
+      "confidence": 0.80,
+      "autofix_class": "advisory",
+      "owner": "backend",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "ACCEPTED_TYPES on the server includes image/tiff, but the <input accept> at ImageUploader.tsx line 100 does not list it. This is not a security gap (the server validates), but it creates an asymmetry: any client that bypasses the picker (e.g. curl or a mobile share-sheet) can POST a multi-page TIFF. Multi-page TIFFs passed through sharp.resize().jpeg() can produce unexpectedly large intermediate buffers. Either add image/tiff to the accept attribute or remove it from ACCEPTED_TYPES until a file-size cap is in place."
+    }
+  ],
+  "residual_risks": [
+    {
+      "title": "node-vibrant colour quantisation is CPU-bound and not cancellable",
+      "detail": "Even with a Promise.race timeout wrapper, the vibrant getPalette() call will continue running on the event loop after the race resolves. In a long-lived Node.js server process this is a slow leak; in a serverless environment the function will be killed at the deadline but the CPU spin still counts against billing and warm-instance capacity. The only fix is to move extraction to a worker_thread or a queue-based architecture, which is out of scope for v1."
+    },
+    {
+      "title": "No rate limiting on the extraction endpoint",
+      "detail": "A single authenticated or unauthenticated client can POST images in a tight loop. Without rate limiting at the middleware or infrastructure layer each request allocates ~4-12 MB of Node.js heap (rawBuffer + processedBuffer + vibrant internal bitmap). This is an amplification vector. Acceptable risk for v1 on Vercel's per-function concurrency limits, but should be revisited before public launch."
+    }
+  ],
+  "testing_gaps": [
+    {
+      "title": "No test for corrupt/truncated JPEG that passes MIME validation but fails sharp decode",
+      "detail": "The test at route.test.ts line 96 simulates an extraction error by making mockGetPalette reject, but it does not simulate sharp itself throwing on a corrupt buffer. Because sharp is fully mocked, there is no coverage for the code path where arrayBuffer() succeeds but sharp() throws synchronously or toBuffer() rejects with a decode error. Add a test where mockToBuffer rejects with a sharp-style error to confirm the outer catch handles it and returns 500."
+    },
+    {
+      "title": "No test for res.json() parse failure in ImageUploader",
+      "detail": "There is no test that simulates fetch() resolving with a non-JSON body (e.g. a 502 HTML page). The catch block in handleExtract will catch the SyntaxError, but this is untested. Add a test that mocks fetch to return a Response with status 502 and body '<html>Bad Gateway</html>' and verify the component surfaces an appropriate error message rather than hanging in loading state."
+    },
+    {
+      "title": "No test for component unmount during in-flight fetch",
+      "detail": "There is no test exercising the unmount-mid-fetch path. Without an AbortController, this path cannot be tested for correct cancellation. Once the AbortController fix is applied, add a test that unmounts the component before the mocked fetch resolves and asserts setState is not called on the unmounted instance."
+    }
+  ]
+}

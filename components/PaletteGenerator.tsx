@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { generatePalette, HarmonyRule } from "@/lib/palette-generation";
+import { generateFromSeeds, HarmonyRule } from "@/lib/palette-generation";
 import styles from "./PaletteGenerator.module.css";
 
 interface PaletteGeneratorProps {
-  seedHex: string | null;
+  seeds: string[];
   onAdd: (hex: string) => void;
   isFull: boolean;
 }
@@ -16,26 +16,26 @@ const RULES: { label: string; value: HarmonyRule }[] = [
   { label: "Analogous", value: "analogous" },
 ];
 
-export default function PaletteGenerator({ seedHex, onAdd, isFull }: PaletteGeneratorProps) {
+export default function PaletteGenerator({ seeds, onAdd, isFull }: PaletteGeneratorProps) {
   const [selectedRule, setSelectedRule] = useState<HarmonyRule | null>(null);
   const [candidates, setCandidates] = useState<string[]>([]);
 
   useEffect(() => {
-    if (seedHex === null) {
+    if (seeds.length === 0) {
       setCandidates([]);
       setSelectedRule(null);
     }
-  }, [seedHex]);
+  }, [seeds.length]);
 
   function handleRuleClick(rule: HarmonyRule) {
     setCandidates([]);
-    if (seedHex !== null) {
+    if (seeds.length > 0) {
       setSelectedRule(rule);
-      setCandidates(generatePalette(seedHex, rule));
+      setCandidates(generateFromSeeds(seeds, rule));
     }
   }
 
-  if (seedHex === null) {
+  if (seeds.length === 0) {
     return (
       <div className={styles.emptyState}>
         <p>Add colors to your palette first to generate harmonies.</p>
@@ -45,9 +45,19 @@ export default function PaletteGenerator({ seedHex, onAdd, isFull }: PaletteGene
 
   return (
     <div className={styles.generator}>
-      <div className={styles.seed}>
-        <div className={styles.seedBlock} style={{ background: seedHex }} aria-hidden="true" />
-        <span className={styles.seedLabel}>Seed: {seedHex}</span>
+      <div className={styles.seedRow}>
+        {seeds.map((hex) => (
+          <div
+            key={hex}
+            className={styles.seedBlock}
+            style={{ background: hex }}
+            title={hex}
+            aria-hidden="true"
+          />
+        ))}
+        <span className={styles.seedLabel}>
+          {seeds.length === 1 ? "1 seed color" : `${seeds.length} seed colors`}
+        </span>
       </div>
 
       <div className={styles.ruleGroup} role="group" aria-label="Harmony rules">
@@ -66,7 +76,7 @@ export default function PaletteGenerator({ seedHex, onAdd, isFull }: PaletteGene
       {selectedRule === null ? (
         <p className={styles.prompt}>Pick a harmony rule to see suggestions.</p>
       ) : candidates.length === 0 ? (
-        <p className={styles.prompt}>No harmonious colors found for this seed.</p>
+        <p className={styles.prompt}>No harmonious colors found for these seeds.</p>
       ) : (
         <ul className={styles.candidateRow} aria-label="Generated color suggestions">
           {candidates.map((hex) => (

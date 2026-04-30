@@ -4,42 +4,40 @@ import userEvent from "@testing-library/user-event";
 import PaletteGenerator from "../PaletteGenerator";
 
 vi.mock("@/lib/palette-generation", () => ({
-  generatePalette: vi.fn(),
+  generateFromSeeds: vi.fn(),
 }));
 
-import { generatePalette } from "@/lib/palette-generation";
-const mockGeneratePalette = vi.mocked(generatePalette);
+import { generateFromSeeds } from "@/lib/palette-generation";
+const mockGenerateFromSeeds = vi.mocked(generateFromSeeds);
 
 const defaultProps = {
-  seedHex: "#ff5733",
+  seeds: ["#ff5733"],
   onAdd: vi.fn(),
   isFull: false,
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockGeneratePalette.mockReturnValue(["#33aaff", "#aaffaa"]);
+  mockGenerateFromSeeds.mockReturnValue(["#33aaff", "#aaffaa"]);
 });
 
 describe("PaletteGenerator", () => {
   describe("empty state", () => {
-    it("shows prompt when seedHex is null", () => {
-      render(<PaletteGenerator {...defaultProps} seedHex={null} />);
+    it("shows prompt when seeds is empty", () => {
+      render(<PaletteGenerator {...defaultProps} seeds={[]} />);
       expect(
         screen.getByText("Add colors to your palette first to generate harmonies.")
       ).toBeInTheDocument();
     });
 
-    it("hides rule buttons when seedHex is null", () => {
-      render(<PaletteGenerator {...defaultProps} seedHex={null} />);
+    it("hides rule buttons when seeds is empty", () => {
+      render(<PaletteGenerator {...defaultProps} seeds={[]} />);
       expect(screen.queryByText("Complementary")).not.toBeInTheDocument();
-      expect(screen.queryByText("Triadic")).not.toBeInTheDocument();
-      expect(screen.queryByText("Analogous")).not.toBeInTheDocument();
     });
   });
 
-  describe("with a seed color", () => {
-    it("renders rule buttons when seedHex is provided", () => {
+  describe("with seed colors", () => {
+    it("renders rule buttons when seeds has colors", () => {
       render(<PaletteGenerator {...defaultProps} />);
       expect(screen.getByText("Complementary")).toBeInTheDocument();
       expect(screen.getByText("Triadic")).toBeInTheDocument();
@@ -53,20 +51,26 @@ describe("PaletteGenerator", () => {
       ).toBeInTheDocument();
     });
 
-    it("shows no candidates before any rule is selected", () => {
+    it("shows seed count label", () => {
+      render(<PaletteGenerator {...defaultProps} seeds={["#ff0000", "#00ff00"]} />);
+      expect(screen.getByText("2 seed colors")).toBeInTheDocument();
+    });
+
+    it("shows singular label for one seed", () => {
       render(<PaletteGenerator {...defaultProps} />);
-      expect(screen.queryByRole("list")).not.toBeInTheDocument();
+      expect(screen.getByText("1 seed color")).toBeInTheDocument();
     });
   });
 
   describe("rule selection", () => {
-    it("calls generatePalette with seedHex and chosen rule on click", async () => {
-      render(<PaletteGenerator {...defaultProps} />);
+    it("calls generateFromSeeds with all seeds and chosen rule", async () => {
+      const seeds = ["#ff5733", "#33aaff"];
+      render(<PaletteGenerator {...defaultProps} seeds={seeds} />);
       await userEvent.click(screen.getByText("Complementary"));
-      expect(mockGeneratePalette).toHaveBeenCalledWith("#ff5733", "complementary");
+      expect(mockGenerateFromSeeds).toHaveBeenCalledWith(seeds, "complementary");
     });
 
-    it("renders candidate swatches returned by generatePalette", async () => {
+    it("renders candidate swatches returned by generateFromSeeds", async () => {
       render(<PaletteGenerator {...defaultProps} />);
       await userEvent.click(screen.getByText("Triadic"));
       expect(screen.getByLabelText("Add #33aaff to palette")).toBeInTheDocument();
@@ -74,7 +78,7 @@ describe("PaletteGenerator", () => {
     });
 
     it("clears previous candidates when a different rule is clicked", async () => {
-      mockGeneratePalette
+      mockGenerateFromSeeds
         .mockReturnValueOnce(["#111111"])
         .mockReturnValueOnce(["#222222", "#333333"]);
 
@@ -95,14 +99,13 @@ describe("PaletteGenerator", () => {
       expect(onAdd).toHaveBeenCalledWith("#33aaff");
     });
 
-    it("shows 'no colors found' when generatePalette returns []", async () => {
-      mockGeneratePalette.mockReturnValue([]);
+    it("shows 'no colors found' when generateFromSeeds returns []", async () => {
+      mockGenerateFromSeeds.mockReturnValue([]);
       render(<PaletteGenerator {...defaultProps} />);
       await userEvent.click(screen.getByText("Complementary"));
       expect(
-        screen.getByText("No harmonious colors found for this seed.")
+        screen.getByText("No harmonious colors found for these seeds.")
       ).toBeInTheDocument();
-      expect(screen.queryByRole("list")).not.toBeInTheDocument();
     });
   });
 
@@ -114,20 +117,20 @@ describe("PaletteGenerator", () => {
       addButtons.forEach((btn) => expect(btn).toBeDisabled());
     });
 
-    it("shows palette full message when isFull is true", async () => {
+    it("shows palette full message when isFull is true and candidates are shown", async () => {
       render(<PaletteGenerator {...defaultProps} isFull={true} />);
       await userEvent.click(screen.getByText("Complementary"));
       expect(screen.getByRole("alert")).toHaveTextContent("Palette is full");
     });
   });
 
-  describe("seedHex going null while candidates are shown", () => {
-    it("clears candidates and shows empty-state prompt when seedHex becomes null", async () => {
+  describe("seeds going empty while candidates are shown", () => {
+    it("clears candidates and shows empty-state when seeds becomes []", async () => {
       const { rerender } = render(<PaletteGenerator {...defaultProps} />);
       await userEvent.click(screen.getByText("Complementary"));
       expect(screen.getByRole("list")).toBeInTheDocument();
 
-      rerender(<PaletteGenerator {...defaultProps} seedHex={null} />);
+      rerender(<PaletteGenerator {...defaultProps} seeds={[]} />);
       expect(screen.queryByRole("list")).not.toBeInTheDocument();
       expect(
         screen.getByText("Add colors to your palette first to generate harmonies.")

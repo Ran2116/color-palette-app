@@ -1,0 +1,121 @@
+{
+  "reviewer": "correctness",
+  "findings": [
+    {
+      "title": "Concurrent extraction requests not guarded: rapid clicks launch multiple in-flight POSTs",
+      "severity": "P2",
+      "file": "components/ImageUploader.tsx",
+      "line": 64,
+      "confidence": 0.95,
+      "autofix_class": "safe_auto",
+      "owner": "frontend",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Add a guard at the top of handleExtract: `if (!file || status === 'loading') return;`. The Extract button is disabled while status === 'loading', but the disabled attribute only blocks pointer events — a programmatic call, a double-tap on mobile, or a keyboard repeat can bypass it. The simplest fix is a `useRef<boolean>` inflight flag checked at function entry, or alternatively rely on a local `AbortController` so the previous request is cancelled when a new one starts."
+    },
+    {
+      "title": "addButtonRef passed to PaletteStrip is never attached to a DOM button in extract mode",
+      "severity": "P2",
+      "file": "components/ColorPaletteApp.tsx",
+      "line": 14,
+      "confidence": 0.92,
+      "autofix_class": "manual",
+      "owner": "frontend",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "addButtonRef is declared in ColorPaletteApp and forwarded to PaletteStrip for focus-management fallback after a swatch is removed. In manual mode ColorPicker renders its own internal addButtonRef (line 16 of ColorPicker.tsx) — it does NOT use the ref passed from ColorPaletteApp. In extract mode ImageUploader renders no element that accepts addButtonRef at all. Therefore addButtonRef.current is always null, meaning after the last swatch is deleted the focus fallback in PaletteStrip.handleRemove (line 76) silently no-ops. Fix: wire the ref to ColorPicker's Add button via a forwarded ref or a prop, and decide on the desired focus target in extract mode."
+    },
+    {
+      "title": "useEffect revokes the old blob URL in the cleanup of the previous render, not before creating the new one — potential brief invalid src flash",
+      "severity": "P3",
+      "file": "components/ImageUploader.tsx",
+      "line": 21,
+      "confidence": 0.82,
+      "autofix_class": "advisory",
+      "owner": "frontend",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "React's useEffect cleanup for the previous dependency value runs after the new render has already painted. So when the user picks a second file, the sequence is: (1) new render with new file → new url created and setPreviewUrl called → (2) browser paints new <img src=newUrl> → (3) cleanup of previous effect runs URL.revokeObjectURL(oldUrl). This ordering is correct — the old URL is revoked after the new one is displayed, so the img src is always valid during painting. No functional bug exists. However if the component unmounts between step 1 and step 3 there is a small window where the new blob URL is created but revokeObjectURL is never called if the file state update + unmount race; this is negligible but worth a note."
+    },
+    {
+      "title": "Extracted swatch results shown while status === 'error': stale swatches visible alongside error message",
+      "severity": "P3",
+      "file": "components/ImageUploader.tsx",
+      "line": 134,
+      "confidence": 0.88,
+      "autofix_class": "safe_auto",
+      "owner": "frontend",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "When a first extraction succeeds (extractedSwatches has items, status === 'done') and the user clicks Extract again and it fails, handleExtract sets status to 'error' but does NOT clear extractedSwatches. The condition at line 134 is `extractedSwatches.length > 0` with no status guard, so the old swatch grid is displayed simultaneously with the error message. Fix: add `&& status !== 'error'` to the condition on line 134, or call `setExtractedSwatches([])` when entering the error path."
+    },
+    {
+      "title": "route.ts: file type check can be bypassed with a spoofed MIME type — no magic-byte validation",
+      "severity": "P3",
+      "file": "app/api/extract-palette/route.ts",
+      "line": 32,
+      "confidence": 0.85,
+      "autofix_class": "advisory",
+      "owner": "backend",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "The ACCEPTED_TYPES check at line 32 trusts the client-supplied file.type string. A malicious actor can POST any binary with Content-Type: image/jpeg. sharp will throw on non-image content, which is caught by the outer try/catch and returns a generic 500, so there is no security bypass — but the failure mode is a 500 instead of a 400. This is an advisory: consider reading the first few bytes and checking magic numbers, or let sharp's error propagate as a 422."
+    },
+    {
+      "title": "vibrant-utils.ts: flatMap correctly filters nulls — no bug",
+      "severity": "P3",
+      "file": "lib/vibrant-utils.ts",
+      "line": 31,
+      "confidence": 0.99,
+      "autofix_class": "advisory",
+      "owner": "backend",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Returning [] from a flatMap callback is the idiomatic way to skip an element; it produces no entries in the output array. The null-swatch filtering logic on lines 32-33 is correct. No action needed."
+    },
+    {
+      "title": "isFull disables individual Add buttons but does not prevent onAdd being called via keyboard activation before React re-renders",
+      "severity": "P3",
+      "file": "components/ImageUploader.tsx",
+      "line": 145,
+      "confidence": 0.70,
+      "autofix_class": "advisory",
+      "owner": "frontend",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "The disabled prop correctly sets the HTML disabled attribute on each candidate button, which browsers treat as non-interactive. usePalette.add (line 24 of usePalette.ts) double-checks `prev.length >= MAX_SWATCHES` inside its state updater, so even if onAdd is called the palette cannot exceed 10. The defense-in-depth in the hook makes this safe, but the UI guard via disabled is also correct. No functional bug."
+    }
+  ],
+  "residual_risks": [
+    {
+      "description": "node-vibrant's getPalette is not bounded in execution time. A very large or adversarially crafted image that passes sharp's resize could cause the Route Handler to hang until the default serverless timeout. There is no AbortSignal or timeout wrapper around Vibrant.from().getPalette().",
+      "severity": "P2"
+    },
+    {
+      "description": "The accept attribute on the file input (line 100) omits image/tiff which is in ACCEPTED_TYPES on the server. A user who drops a TIFF via drag-and-drop bypasses the accept filter (browsers do not enforce accept for drag targets) and the server will accept it, but the browser-side open dialog will hide TIFFs. Minor UX inconsistency.",
+      "severity": "P3"
+    },
+    {
+      "description": "If the user navigates away or the component unmounts while a fetch is in flight, the fetch resolves and calls setStatus / setExtractedSwatches on an unmounted component. In React 18 strict mode this is a no-op (no warning), but the fetch itself is not aborted, wasting server resources. An AbortController tied to an effect cleanup would fix this.",
+      "severity": "P3"
+    }
+  ],
+  "testing_gaps": [
+    {
+      "description": "No test exercises rapid double-click on Extract Colors to verify that a second in-flight request is not started or that the UI remains consistent when two responses arrive out of order.",
+      "related_finding": "Concurrent extraction requests not guarded"
+    },
+    {
+      "description": "No test verifies focus management after the last palette swatch is deleted while in extract mode (addButtonRef.current will be null and focus silently drops).",
+      "related_finding": "addButtonRef never attached in extract mode"
+    },
+    {
+      "description": "No test covers the scenario where a successful extraction is followed by a failed one — verifying that stale swatches are cleared from the UI.",
+      "related_finding": "Stale swatches visible alongside error message"
+    },
+    {
+      "description": "paletteToSwatches is not tested with a fully-null palette (all six keys null), nor with a palette where every swatch has population 0 — boundary for sort stability.",
+      "related_finding": "vibrant-utils.ts flatMap filter"
+    }
+  ]
+}

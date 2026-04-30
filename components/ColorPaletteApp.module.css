@@ -41,7 +41,7 @@
   }
 
   .modePanel {
-    width: 280px;
+    width: 300px;
     flex-shrink: 0;
   }
 
@@ -61,32 +61,34 @@
 
 .tabs {
   display: flex;
-  gap: 4px;
-  margin-bottom: 20px;
+  gap: 0;
   border-bottom: 1px solid var(--color-border);
-  padding-bottom: 12px;
+  margin-bottom: 20px;
+  overflow-x: auto;
 }
 
 .tab {
-  padding: 5px 14px;
-  border-radius: var(--radius);
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--color-text-muted);
+  padding: 8px 12px;
   font-size: 13px;
   font-weight: 500;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  color: var(--color-text-muted);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color 0.15s, border-color 0.15s;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tab:hover {
-  background: var(--color-bg);
   color: var(--color-text);
 }
 
-.tab.tabActive {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: #fff;
+.tabActive {
+  color: var(--color-text);
+  border-bottom-color: var(--color-accent);
+  font-weight: 600;
 }
 
 .tab:focus-visible {

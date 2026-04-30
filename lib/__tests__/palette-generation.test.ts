@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import chroma from "chroma-js";
-import { generatePalette } from "../palette-generation";
+import { generatePalette, generateFromSeeds } from "../palette-generation";
 
 function lchHue(hex: string): number {
   return chroma(hex).lch()[2];
@@ -83,5 +83,30 @@ describe("generatePalette", () => {
     it("returns [] for empty string without throwing", () => {
       expect(generatePalette("", "analogous")).toEqual([]);
     });
+  });
+});
+
+describe("generateFromSeeds", () => {
+  it("returns results from all seeds combined", () => {
+    const results = generateFromSeeds(["#4477bb", "#bb7744"], "complementary");
+    expect(results.length).toBeGreaterThanOrEqual(2);
+    results.forEach((hex) => expect(hex).toMatch(/^#[0-9a-fA-F]{6}$/));
+  });
+
+  it("deduplicates identical candidates across seeds", () => {
+    // Same seed twice → same complement → should appear once
+    const results = generateFromSeeds(["#4477bb", "#4477bb"], "complementary");
+    const unique = new Set(results);
+    expect(unique.size).toBe(results.length);
+  });
+
+  it("returns [] for empty seeds array", () => {
+    expect(generateFromSeeds([], "complementary")).toEqual([]);
+  });
+
+  it("skips achromatic seeds and returns candidates from valid seeds only", () => {
+    const results = generateFromSeeds(["#808080", "#4477bb"], "complementary");
+    // #808080 contributes nothing; #4477bb contributes 1 complement
+    expect(results).toHaveLength(1);
   });
 });

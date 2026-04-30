@@ -30,3 +30,14 @@ export function generatePalette(seedHex: string, rule: HarmonyRule): string[] {
     })
     .filter(isFullHex);
 }
+
+export function generateFromSeeds(seeds: string[], rule: HarmonyRule): string[] {
+  const seen = new Set<string>();
+  return seeds
+    .flatMap((seed) => generatePalette(seed, rule))
+    .filter((hex) => {
+      if (seen.has(hex)) return false;
+      seen.add(hex);
+      return true;
+    });
+}
