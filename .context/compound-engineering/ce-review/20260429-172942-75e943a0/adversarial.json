@@ -1,0 +1,155 @@
+{
+  "reviewer": "adversarial",
+  "findings": [
+    {
+      "title": "MIME spoofing: route accepts any payload whose Content-Type string is in the allowlist — no magic-byte validation",
+      "severity": "P1",
+      "file": "app/api/extract-palette/route.ts",
+      "line": 32,
+      "confidence": 0.95,
+      "autofix_class": "manual",
+      "owner": "human",
+      "requires_verification": false,
+      "pre_existing": false,
+      "evidence": [
+        "Attacker constructs a FormData POST where the file part's Content-Type header is 'image/jpeg' but the body is a crafted SVG containing embedded JavaScript, an HTML file, a ZIP archive, or a 64 KB ELF binary.",
+        "Route line 32: ACCEPTED_TYPES.has(file.type) evaluates true because file.type is the browser-controlled Content-Type string from the multipart header — it is never verified against the raw bytes.",
+        "Control passes to sharp(rawBuffer) at line 43. sharp attempts to decode the buffer. For most non-image payloads it throws, which is caught at line 52 and returns a clean 500. However, for polyglot payloads that begin with a valid JPEG SOI marker (0xFF 0xD8) but contain crafted EXIF/JFIF application segments embedding a ZIP or script, sharp may successfully transcode the outer JPEG wrapper while discarding the payload — or it may expose sharp/libvips parser bugs on malformed segment boundaries.",
+        "Even when sharp throws, the attacker has confirmed the endpoint receives arbitrary bytes — the lack of magic-byte rejection means future versions of sharp that parse additional container formats (HEIF, JXL) may silently accept payloads the allowlist never intended.",
+        "Concrete attack: send a JPEG/ZIP polyglot (JPEG SOI bytes, then a full ZIP archive appended). Some libvips versions parse to the first valid scan and complete successfully, meaning the endpoint processes attacker-controlled image data from a file the OS would open as a ZIP."
+      ],
+      "suggested_fix": "Read the first 12 bytes of rawBuffer before passing to sharp and verify against known magic signatures: JPEG (FF D8 FF), PNG (89 50 4E 47 0D 0A 1A 0A), WEBP (52 49 46 46 ?? ?? ?? ?? 57 45 42 50), GIF (47 49 46 38), AVIF/TIFF (check ftyp box or 4D 4D / 49 49). Reject if the signature does not match the declared MIME type."
+    },
+    {
+      "title": "DoS: no upload size cap allows a gigabyte-scale body to be fully buffered into Node.js heap before any validation",
+      "severity": "P1",
+      "file": "app/api/extract-palette/route.ts",
+      "line": 40,
+      "confidence": 0.95,
+      "autofix_class": "manual",
+      "owner": "human",
+      "requires_verification": false,
+      "pre_existing": false,
+      "evidence": [
+        "Next.js 15 App Router Route Handlers do not impose a body size limit by default when receiving multipart/form-data. The default 4 MB body parser limit applies only to JSON/urlencoded bodies parsed by the old Pages API; it does not apply here.",
+        "No 'export const config' with 'api.bodyParser' exists in the route file, and next.config.ts sets no upload size cap.",
+        "The route calls 'await request.formData()' at line 18, which streams and buffers the entire multipart body. For a 500 MB file this allocates ~500 MB on the heap before line 24 is reached.",
+        "file.size is checked at line 28 only after the full body is already in memory. The size check is therefore useless as a memory guard — it prevents empty files from reaching sharp but does not prevent the prior allocation.",
+        "line 40-41: 'await file.arrayBuffer()' and 'Buffer.from(arrayBuffer)' create a second full copy of the payload in the same event loop. A 500 MB upload creates ~1 GB of resident heap usage.",
+        "sharp at line 43 then potentially allocates additional working memory (decompressed pixel buffer), potentially 4 bytes per pixel. A 100 MP JPEG at 10 KB compressed expands to ~400 MB when decompressed. Combined with the buffered input, a single crafted upload can exhaust 1-2 GB of heap.",
+        "Cascade: under memory pressure, the Node.js process triggers GC pauses that delay all concurrent requests, or the process OOM-kills, taking down the Next.js server for all users."
+      ],
+      "suggested_fix": "Export a route segment config with 'export const maxDuration' appropriate for your host. More critically, stream the upload through sharp rather than buffering fully: pipe the request body directly to sharp using sharp() as a Transform stream, check Content-Length header and abort if it exceeds a hard cap (e.g., 10 MB) before reading any bytes. As a minimum stopgap, read rawBuffer.length immediately after line 41 and return 413 if it exceeds the limit."
+    },
+    {
+      "title": "Race: rapid-click sends concurrent extractions; stale swatch state from an earlier slow response can overwrite results from a faster later response",
+      "severity": "P2",
+      "file": "components/ImageUploader.tsx",
+      "line": 64,
+      "confidence": 0.88,
+      "autofix_class": "manual",
+      "owner": "human",
+      "requires_verification": false,
+      "pre_existing": false,
+      "evidence": [
+        "handleExtract at line 64 is gated by 'disabled={!file || status === \"loading\"}' (line 117). The button is disabled only while status === 'loading'. Clicking quickly is only partially protected.",
+        "Scenario: user selects image A, clicks Extract (status becomes 'loading', request R1 in-flight), then rapidly selects image B via drag-drop (handleFileChange at line 31 resets status to 'idle' at line 34 — button is immediately re-enabled), then clicks Extract again, sending request R2.",
+        "R1 (large image, slow) resolves after R2 (small image, fast). R2's setExtractedSwatches and setStatus('done') fire first, showing correct results for image B. Then R1's then-block at line 80 fires: setExtractedSwatches(R1.data.swatches) overwrites the displayed swatches with stale results for image A.",
+        "The user sees palette colors from the wrong image with no error indication. If they click 'Add to palette', they add colors extracted from the previously uploaded file, not the current one.",
+        "No AbortController is used; neither fetch is cancelled when the file changes."
+      ],
+      "suggested_fix": "Create an AbortController in handleExtract, pass its signal to fetch(), and in handleFileChange (or in a useEffect that depends on 'file') call abort() on any in-flight controller. Alternatively, keep a generation counter: increment on each new file selection, capture the counter at the start of handleExtract, and discard the response if the counter has changed by the time it resolves."
+    },
+    {
+      "title": "Composition failure: error message from server is reflected into React text content without sanitization — unsafe if error strings ever contain user-controlled input",
+      "severity": "P2",
+      "file": "components/ImageUploader.tsx",
+      "line": 77,
+      "confidence": 0.72,
+      "autofix_class": "advisory",
+      "owner": "human",
+      "requires_verification": true,
+      "pre_existing": false,
+      "evidence": [
+        "Route line 35: the server reflects the raw file.type string into the error response: '{ error: `Unsupported file type: ${file.type}` }'. file.type is the Content-Type string from the multipart header, which an attacker controls freely.",
+        "An attacker sets Content-Type to a string like 'image/jpeg<script>alert(1)</script>' in the multipart file part header.",
+        "The server constructs the JSON value 'Unsupported file type: image/jpeg<script>alert(1)</script>' and returns it in the error field.",
+        "Client at line 77: setErrorMessage(data.error ?? 'Extraction failed'). Line 123: <p ...>{errorMessage}</p>. React renders text content through JSX, which escapes HTML entities by default — so '<script>' is rendered as literal text, not executed. This specific path is therefore safe with current React rendering.",
+        "However, the contract is fragile: if any future change renders errorMessage via dangerouslySetInnerHTML, or if errorMessage is passed to a third-party component that does not escape, the reflected payload executes. The server should not reflect raw user-supplied strings into error messages at all.",
+        "Confidence is moderate rather than high because React's default escaping prevents immediate exploitation — this is a latent composition risk dependent on future code changes."
+      ],
+      "suggested_fix": "In route.ts line 35, replace the reflected type string with a static message: return NextResponse.json({ error: 'Unsupported file type' }, { status: 400 }). The client already knows the file type; the server does not need to echo it back."
+    },
+    {
+      "title": "file.size trust: client-side File.size is read before arrayBuffer() — a crafted multipart body can bypass the empty-file guard while delivering a large payload",
+      "severity": "P2",
+      "file": "app/api/extract-palette/route.ts",
+      "line": 28,
+      "confidence": 0.80,
+      "autofix_class": "advisory",
+      "owner": "human",
+      "requires_verification": true,
+      "pre_existing": false,
+      "evidence": [
+        "The Web Fetch API File object's .size property is populated from the Content-Length or byte count of the multipart segment as parsed by the runtime's multipart parser, not from an independent measurement of the actual bytes streamed.",
+        "In Next.js 15's App Router, request.formData() uses the undici/node multipart parser. The .size on the resulting File reflects the declared part size from the multipart headers, not a re-measured byte count after full receipt.",
+        "An attacker crafting a raw HTTP request can set the Content-Disposition / part headers to declare size=1 while streaming a 50 MB body. Depending on the parser implementation, file.size may be 1 (declared), the guard at line 28 passes (size !== 0), and the full 50 MB is then read by arrayBuffer() at line 40.",
+        "This requires direct HTTP request construction (curl/python), bypassing browser FormData behavior. Confidence is 0.80 because it depends on whether the undici multipart parser trusts declared sizes or measures actual bytes — this requires runtime verification.",
+        "Combined with finding #2 (no size cap), this doubles the attack surface: even a 1-byte declared size bypasses the guard while delivering arbitrarily large data."
+      ],
+      "suggested_fix": "After line 41 (rawBuffer is now materialized), check rawBuffer.length against a hard maximum (e.g., 10 * 1024 * 1024 for 10 MB) and return 413 before passing to sharp. This enforces size based on actual received bytes, not the declared .size."
+    },
+    {
+      "title": "Cascade: sharp decoding a malformed TIFF triggers CPU-bound recursive decompression, blocking the Node.js event loop for all concurrent requests",
+      "severity": "P2",
+      "file": "app/api/extract-palette/route.ts",
+      "line": 43,
+      "confidence": 0.70,
+      "autofix_class": "advisory",
+      "owner": "human",
+      "requires_verification": true,
+      "pre_existing": false,
+      "evidence": [
+        "image/tiff is in the ACCEPTED_TYPES allowlist (line 12) but is NOT listed in the client input's accept attribute (line 100 of ImageUploader.tsx: 'accept' omits image/tiff and image/gif). A raw HTTP client can still POST a TIFF directly.",
+        "TIFF supports LZW, ZIP/Deflate, JPEG, and old-style LZW compression. Certain malformed TIFF files with crafted LZW code tables can cause libvips (which backs sharp) to enter a near-infinite decompression loop before returning an error.",
+        "Because sharp's decompression runs on a libuv thread pool worker (it is async), one malformed TIFF ties up one thread pool slot. With 4 concurrent malformed TIFF requests (matching the default UV_THREADPOOL_SIZE of 4), all sharp operations for all users stall.",
+        "Once all thread pool slots are occupied, subsequent legitimate uploads queue indefinitely. sharp never times out internally — it will run until the decompression resolves or the process is killed.",
+        "No request-level timeout or AbortSignal is passed to sharp. No per-IP rate limiting exists in the route or any detected middleware.",
+        "Confidence is 0.70 because this depends on specific libvips versions having exploitable decompression behavior on crafted TIFFs; not all libvips builds are equally vulnerable."
+      ],
+      "suggested_fix": "Remove image/tiff from ACCEPTED_TYPES or add it to the client accept list with explicit documentation of the risk. Add the TIFF accept type client-side if intentional. Independently: wrap the sharp().toBuffer() call in a Promise.race with a timeout (e.g., 15 seconds) that calls reject and abandons the operation. Consider setting UV_THREADPOOL_SIZE higher or using a worker_threads wrapper with a timeout to prevent global thread pool exhaustion."
+    }
+  ],
+  "residual_risks": [
+    {
+      "description": "node-vibrant memory behavior on adversarial pixel distributions is uncharted. After sharp resizes to 1200px wide, node-vibrant's quantizer builds an internal color map proportional to unique colors. A 1200x900 image synthetically generated with every pixel a unique color (e.g., a gradient rendered as raw RGBA) will create a quantizer structure with up to 1.08 million entries. This is legal per the allowlist and passes sharp processing, but node-vibrant's peak heap usage in this scenario has not been measured. The risk is moderate and depends on node-vibrant's internal cap behavior.",
+      "severity": "P3"
+    },
+    {
+      "description": "The .hex field returned by node-vibrant is passed directly into a style attribute as 'background: swatch.hex' at ImageUploader.tsx line 144. node-vibrant always produces values like '#rrggbb', but the ExtractedSwatch type does not validate the hex format. If a future code path populates swatches from a different source that returns an untrusted hex string, CSS injection into the style attribute becomes possible. Currently safe due to vibrant-utils.ts sourcing exclusively from node-vibrant output.",
+      "severity": "P3"
+    },
+    {
+      "description": "The route has no authentication or authorization check. Any unauthenticated request can invoke sharp and node-vibrant processing. In a multi-tenant deployment, this is a cost amplification risk: an attacker who discovers the endpoint can drive compute costs by sending continuous valid images without any API key or session requirement.",
+      "severity": "P2"
+    }
+  ],
+  "testing_gaps": [
+    {
+      "description": "No test exercises file.size=1 with a rawBuffer.length of 50+ MB — the existing 'empty file' test only covers size=0. The size bypass scenario (finding #5) has no coverage.",
+      "file": "app/api/extract-palette/__tests__/route.test.ts"
+    },
+    {
+      "description": "No test covers concurrent handleExtract calls with file change in between. The race condition in finding #3 requires an async interleaving test that changes the file state after the first fetch is in-flight but before it resolves.",
+      "file": "components/ImageUploader.tsx"
+    },
+    {
+      "description": "The 'unsupported file type' test (line 82-89) verifies the error text matches /unsupported/i but does not verify that the reflected file type string is sanitized or absent. A test should assert the response body does NOT contain the raw input string when given a malicious Content-Type value.",
+      "file": "app/api/extract-palette/__tests__/route.test.ts"
+    },
+    {
+      "description": "No integration test uploads a non-image file with a valid JPEG Content-Type to verify magic-byte rejection. All existing tests use mocked sharp, so the actual magic-byte check path (if added) would never be exercised by the current test suite.",
+      "file": "app/api/extract-palette/__tests__/route.test.ts"
+    }
+  ]
+}

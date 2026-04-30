@@ -1,0 +1,185 @@
+{
+  "reviewer": "testing",
+  "findings": [
+    {
+      "title": "formData sync throw does not exercise the route's async catch branch",
+      "severity": "P1",
+      "file": "/Users/ranxu/color-palette-app/app/api/extract-palette/__tests__/route.test.ts",
+      "line": 43,
+      "confidence": 0.92,
+      "autofix_class": "safe_auto",
+      "owner": "test-author",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "Use `() => Promise.reject(new Error('bad body'))` instead of a sync throw so the mock matches the real async signature the route awaits."
+    },
+    {
+      "title": "Weak toBeTruthy() assertion on error body for missing image field",
+      "severity": "P2",
+      "file": "/Users/ranxu/color-palette-app/app/api/extract-palette/__tests__/route.test.ts",
+      "line": 72,
+      "confidence": 0.95,
+      "autofix_class": "safe_auto",
+      "owner": "test-author",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Replace `expect(body.error).toBeTruthy()` with `expect(body.error).toMatch(/no image/i)` to match the actual error string returned by the route ('No image provided')."
+    },
+    {
+      "title": "Accepted MIME types image/gif, image/avif, image/tiff have no passing tests",
+      "severity": "P2",
+      "file": "/Users/ranxu/color-palette-app/app/api/extract-palette/__tests__/route.test.ts",
+      "line": 119,
+      "confidence": 0.90,
+      "autofix_class": "safe_auto",
+      "owner": "test-author",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Add three `it('accepts image/gif', ...)`, `it('accepts image/avif', ...)`, and `it('accepts image/tiff', ...)` cases mirroring the existing webp test."
+    },
+    {
+      "title": "Sharp processing failure path is not tested independently of Vibrant failure",
+      "severity": "P2",
+      "file": "/Users/ranxu/color-palette-app/app/api/extract-palette/__tests__/route.test.ts",
+      "line": 96,
+      "confidence": 0.85,
+      "autofix_class": "gated_auto",
+      "owner": "test-author",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Add a test where `mockToBuffer.mockRejectedValueOnce(new Error('sharp error'))` and verify the route returns status 500 with `{ error: 'Extraction failed' }`. This confirms the outer try/catch covers the sharp step, not just the Vibrant step."
+    },
+    {
+      "title": "revokeObjectURL lifecycle test asserts the wrong URL identity",
+      "severity": "P2",
+      "file": "/Users/ranxu/color-palette-app/components/__tests__/ImageUploader.test.tsx",
+      "line": 132,
+      "confidence": 0.88,
+      "autofix_class": "gated_auto",
+      "owner": "test-author",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "Make createObjectURL return distinct values per call (e.g., `mockReturnValueOnce('blob:url-1').mockReturnValueOnce('blob:url-2')`) and assert `toHaveBeenCalledWith('blob:url-1')` after the second upload, proving the first URL specifically was revoked."
+    },
+    {
+      "title": "No test for revokeObjectURL called on component unmount",
+      "severity": "P2",
+      "file": "/Users/ranxu/color-palette-app/components/__tests__/ImageUploader.test.tsx",
+      "line": 139,
+      "confidence": 0.87,
+      "autofix_class": "safe_auto",
+      "owner": "test-author",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Add a test that uploads a file, then calls `unmount()` from `render()`'s return value, and asserts `mockRevokeObjectURL` was called. This covers the useEffect cleanup path when the component is destroyed while holding a preview URL."
+    },
+    {
+      "title": "Drag-and-drop input path (handleDrop, handleDragOver, handleDragLeave) has no test coverage",
+      "severity": "P2",
+      "file": "/Users/ranxu/color-palette-app/components/__tests__/ImageUploader.test.tsx",
+      "line": 139,
+      "confidence": 0.92,
+      "autofix_class": "manual",
+      "owner": "test-author",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Add tests using `fireEvent.dragOver`, `fireEvent.dragLeave`, and `fireEvent.drop` on the drop-zone label element to verify isDragging state transitions and that a dropped file enables the Extract button."
+    },
+    {
+      "title": "palette persistence test only covers manual-to-extract direction, not extract-to-manual",
+      "severity": "P3",
+      "file": "/Users/ranxu/color-palette-app/components/__tests__/ColorPaletteApp.test.tsx",
+      "line": 67,
+      "confidence": 0.82,
+      "autofix_class": "safe_auto",
+      "owner": "test-author",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Add a symmetric test: switch to extract mode, click the stubbed 'Add Extracted' button, verify swatch count, switch back to manual mode, and verify swatch count remains unchanged."
+    },
+    {
+      "title": "Tab aria-selected state is never asserted after mode switch",
+      "severity": "P3",
+      "file": "/Users/ranxu/color-palette-app/components/__tests__/ColorPaletteApp.test.tsx",
+      "line": 46,
+      "confidence": 0.80,
+      "autofix_class": "safe_auto",
+      "owner": "test-author",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "After clicking a tab, assert `expect(screen.getByRole('tab', { name: /extract from image/i })).toHaveAttribute('aria-selected', 'true')` and the other tab has `aria-selected` false. This ties the visual-selection contract to a test."
+    },
+    {
+      "title": "No test for route rejecting a file whose MIME type is valid but whose content is corrupt (sharp decode error)",
+      "severity": "P3",
+      "file": "/Users/ranxu/color-palette-app/app/api/extract-palette/__tests__/route.test.ts",
+      "line": 119,
+      "confidence": 0.78,
+      "autofix_class": "advisory",
+      "owner": "test-author",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Mock `mockToBuffer.mockRejectedValueOnce(new Error('Input buffer contains unsupported image format'))` and provide a file with `type: 'image/jpeg'` but with garbage bytes. Verify the route returns 500 (not 400), confirming corrupt-but-typed content goes through the extraction try/catch rather than the MIME check."
+    }
+  ],
+  "residual_risks": [
+    {
+      "description": "The arrayBuffer() instance-patch on jsdom File is a fragile approach. If jsdom adds a native arrayBuffer() implementation in a future version, the override will silently take precedence or conflict. There is no test asserting that arrayBuffer() was actually called, so a regression where the patch is bypassed would not be caught.",
+      "severity": "medium",
+      "area": "/Users/ranxu/color-palette-app/app/api/extract-palette/__tests__/route.test.ts line 37"
+    },
+    {
+      "description": "The route has no upper-bound file-size check. A very large file (e.g. 500 MB) will be read entirely into memory via arrayBuffer() before sharp processes it. This is not covered by tests and represents a denial-of-service vector in production. A corresponding test for an oversized file returning 400 cannot be written until the route enforces the limit.",
+      "severity": "medium",
+      "area": "/Users/ranxu/color-palette-app/app/api/extract-palette/route.ts line 28"
+    },
+    {
+      "description": "The accept attribute on the file input in ImageUploader.tsx includes image/gif and image/avif but not image/tiff, while ACCEPTED_TYPES in route.ts includes all three. A user cannot select a tiff via the browser file picker, but a tiff posted directly to the API would be accepted. This discrepancy is not covered by any test.",
+      "severity": "low",
+      "area": "/Users/ranxu/color-palette-app/components/ImageUploader.tsx line 100 vs /Users/ranxu/color-palette-app/app/api/extract-palette/route.ts line 12"
+    },
+    {
+      "description": "ColorPaletteApp tests import the real usePalette hook rather than mocking it. This makes ColorPaletteApp tests partially integration tests. If usePalette behavior changes (e.g., the cap moves from 10 to 8), the ColorPaletteApp full-palette test will break without the ColorPaletteApp component being at fault.",
+      "severity": "low",
+      "area": "/Users/ranxu/color-palette-app/components/__tests__/ColorPaletteApp.test.tsx line 75"
+    }
+  ],
+  "testing_gaps": [
+    {
+      "description": "image/gif, image/avif, and image/tiff MIME types are listed in ACCEPTED_TYPES but are not tested via the route test suite.",
+      "file": "/Users/ranxu/color-palette-app/app/api/extract-palette/__tests__/route.test.ts",
+      "branch": "ACCEPTED_TYPES membership check for gif/avif/tiff",
+      "confidence": 0.90
+    },
+    {
+      "description": "The sharp .resize().jpeg().toBuffer() failure branch inside the outer try/catch is not independently exercised — only the Vibrant.getPalette() failure path is tested.",
+      "file": "/Users/ranxu/color-palette-app/app/api/extract-palette/__tests__/route.test.ts",
+      "branch": "sharp toBuffer rejection → 500",
+      "confidence": 0.85
+    },
+    {
+      "description": "The useEffect cleanup (revokeObjectURL on unmount) in ImageUploader is not tested. Only the on-new-file-select revocation is attempted, and that test itself has a URL identity flaw.",
+      "file": "/Users/ranxu/color-palette-app/components/__tests__/ImageUploader.test.tsx",
+      "branch": "useEffect return cleanup → revokeObjectURL on unmount",
+      "confidence": 0.87
+    },
+    {
+      "description": "All three drag-and-drop event handlers (handleDrop, handleDragOver, handleDragLeave) in ImageUploader have zero test coverage.",
+      "file": "/Users/ranxu/color-palette-app/components/__tests__/ImageUploader.test.tsx",
+      "branch": "drag-and-drop file selection path",
+      "confidence": 0.92
+    },
+    {
+      "description": "The palette persistence test in ColorPaletteApp only covers the manual→extract direction. The symmetric extract→manual direction is not tested.",
+      "file": "/Users/ranxu/color-palette-app/components/__tests__/ColorPaletteApp.test.tsx",
+      "branch": "palette state preserved when switching extract→manual",
+      "confidence": 0.82
+    },
+    {
+      "description": "vibrant-utils.test.ts does not test the case where the palette object is missing a key entirely (undefined vs. null). The implementation uses palette[name] which returns undefined for missing keys — flatMap handles it the same as null, but this is not explicitly confirmed.",
+      "file": "/Users/ranxu/color-palette-app/lib/__tests__/vibrant-utils.test.ts",
+      "branch": "undefined (missing key) swatch filtering",
+      "confidence": 0.70
+    }
+  ]
+}

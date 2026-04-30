@@ -1,0 +1,111 @@
+{
+  "reviewer": "maintainability",
+  "findings": [
+    {
+      "title": "VibrantPalette and VibrantSwatch duplicate types already exported by @vibrant/color",
+      "severity": "P2",
+      "file": "/Users/ranxu/color-palette-app/lib/vibrant-utils.ts",
+      "line": 7,
+      "confidence": 0.9,
+      "autofix_class": "gated_auto",
+      "owner": "author",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Import `Palette` and `Swatch` from `@vibrant/color` instead of redeclaring them. The library already exports `Palette` (with the same six nullable-swatch keys) and `Swatch` (with `.hex` and `.population` getters). Replace `VibrantSwatch` with `Swatch` and `VibrantPalette` with `Palette` from `@vibrant/color`, and update the `paletteToSwatches` signature accordingly. This eliminates a local type that can silently drift from the library's actual shape."
+    },
+    {
+      "title": "Accepted MIME type lists in route.ts and ImageUploader.tsx are duplicated and already diverge (image/tiff and image/avif missing from client-side accept attribute)",
+      "severity": "P2",
+      "file": "/Users/ranxu/color-palette-app/components/ImageUploader.tsx",
+      "line": 100,
+      "confidence": 0.95,
+      "autofix_class": "gated_auto",
+      "owner": "author",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Extract the accepted MIME type list into a shared constant in `lib/vibrant-utils.ts` (or a dedicated `lib/constants.ts`) and import it in both `route.ts` and `ImageUploader.tsx`. The `accept` attribute value can be derived with `.join(',')`. The server's `ACCEPTED_TYPES` includes `image/tiff` and `image/avif` but the input's `accept` attribute omits `image/tiff`, so a user could select a .tiff in a browser that shows all files, only to have it accepted server-side while another .tiff selected through the native dialog might be filtered out -- or vice versa depending on browser behavior."
+    },
+    {
+      "title": "inputRef in ImageUploader is created and attached but never read -- dead code",
+      "severity": "P3",
+      "file": "/Users/ranxu/color-palette-app/components/ImageUploader.tsx",
+      "line": 19,
+      "confidence": 0.92,
+      "autofix_class": "safe_auto",
+      "owner": "author",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Remove the `inputRef` declaration on line 19 and the `ref={inputRef}` prop on line 98. The label element wraps the input, so the browser handles click-to-open natively without any imperative ref. If a future requirement needs programmatic trigger (e.g., a separate 'Browse' button outside the label), the ref can be reintroduced then."
+    },
+    {
+      "title": "Tab active className is assembled with inline string concatenation duplicated across two tab buttons",
+      "severity": "P3",
+      "file": "/Users/ranxu/color-palette-app/components/ColorPaletteApp.tsx",
+      "line": 30,
+      "confidence": 0.82,
+      "autofix_class": "safe_auto",
+      "owner": "author",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Extract a helper function such as `tabClass = (m: Mode) => [styles.tab, mode === m ? styles.tabActive : ''].filter(Boolean).join(' ')` defined inside the component, then use `className={tabClass('manual')}` and `className={tabClass('extract')}`. This reduces the duplication and makes it trivially correct to add a third tab without copy-paste errors. Alternatively, adopt the `clsx` or `classnames` package which is already a common dependency in Next.js projects."
+    },
+    {
+      "title": "SWATCH_NAMES has no comment explaining its relationship to node-vibrant's fixed key set",
+      "severity": "P3",
+      "file": "/Users/ranxu/color-palette-app/lib/vibrant-utils.ts",
+      "line": 21,
+      "confidence": 0.75,
+      "autofix_class": "advisory",
+      "owner": "author",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Add a short comment above `SWATCH_NAMES` explaining that these are the fixed keys node-vibrant always produces (per its `Palette` interface) and that adding a name not present in that interface will silently produce `undefined` at runtime. Example: `// The six palette keys node-vibrant generates; must match keys of Palette from @vibrant/color`. This prevents a future developer from adding 'Warm' or similar and wondering why it never appears."
+    },
+    {
+      "title": "previewUrl is derived state managed as a useState, creating a two-variable invariant that must stay in sync with file",
+      "severity": "P3",
+      "file": "/Users/ranxu/color-palette-app/components/ImageUploader.tsx",
+      "line": 14,
+      "confidence": 0.72,
+      "autofix_class": "advisory",
+      "owner": "author",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "The current useEffect approach is correct and the invariant is safe because the effect always runs after `file` changes. This is a low-risk pattern. However, if the component grows, the coupling between `file` and `previewUrl` will become harder to follow. A future-proof alternative is to compute the URL with `useMemo` combined with a cleanup via a custom hook, or to keep it as-is with an explicit comment: `// previewUrl is always derived from file; managed via useEffect to handle URL.revokeObjectURL cleanup`."
+    }
+  ],
+  "residual_risks": [
+    {
+      "description": "Silent extraction failure swallows the sharp or node-vibrant error without logging in route.ts (line 52 catch block). A 500 is returned but no server-side log is emitted, making production debugging hard.",
+      "severity": "P2",
+      "file": "/Users/ranxu/color-palette-app/app/api/extract-palette/route.ts",
+      "line": 52
+    },
+    {
+      "description": "ImageUploader holds no max file-size guard client-side before POSTing. A user who drops a 50MB RAW image will pay the full upload cost before the server rejects it (or processes it slowly through sharp). The server has no size check either.",
+      "severity": "P2",
+      "file": "/Users/ranxu/color-palette-app/components/ImageUploader.tsx",
+      "line": 64
+    },
+    {
+      "description": "extractedSwatches is never cleared when the user switches away from the 'extract' tab and back. If a palette is extracted, the user switches to manual mode, then back to extract mode without re-uploading, stale swatches remain visible from the previous file. This is a UX correctness risk, not a crash risk.",
+      "severity": "P3",
+      "file": "/Users/ranxu/color-palette-app/components/ColorPaletteApp.tsx",
+      "line": 15
+    }
+  ],
+  "testing_gaps": [
+    {
+      "description": "No test covers the MIME type mismatch path: a file with a type in the server's ACCEPTED_TYPES but absent from the client-side accept attribute (e.g., image/tiff) being submitted and either accepted or rejected at the boundary.",
+      "file": "/Users/ranxu/color-palette-app/app/api/extract-palette/route.ts"
+    },
+    {
+      "description": "No test verifies that paletteToSwatches returns results sorted by population descending, or that null swatches are excluded from the output.",
+      "file": "/Users/ranxu/color-palette-app/lib/vibrant-utils.ts"
+    },
+    {
+      "description": "No test covers the ImageUploader error state rendering (status === 'error' branch) or the 'done but empty swatches' branch (line 128-131).",
+      "file": "/Users/ranxu/color-palette-app/components/ImageUploader.tsx"
+    }
+  ]
+}
