@@ -1,0 +1,134 @@
+.emptyState {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+.generator {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.seed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.seedBlock {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  flex-shrink: 0;
+}
+
+.seedLabel {
+  font-size: 12px;
+  font-family: monospace;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+}
+
+.ruleGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ruleButton {
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 13px;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.ruleButton:hover {
+  background: var(--color-bg);
+  border-color: var(--color-accent);
+}
+
+.ruleButton.active {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: #fff;
+}
+
+.ruleButton:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.prompt {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.candidateRow {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.candidate {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.candidateBlock {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow);
+  flex-shrink: 0;
+}
+
+.candidateHex {
+  font-size: 12px;
+  font-family: monospace;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  flex: 1;
+}
+
+.addButton {
+  padding: 4px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 12px;
+  transition: background 0.15s;
+}
+
+.addButton:hover:not(:disabled) {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: #fff;
+}
+
+.addButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.addButton:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.fullMessage {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
